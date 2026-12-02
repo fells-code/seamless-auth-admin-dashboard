@@ -1,5 +1,11 @@
 # seamless-auth-admin-dashboard
 
+## 0.14.1
+
+### Patch Changes
+
+- f9c0883: Depends on `@seamless-auth/types` 0.41.0.
+
 ## 0.14.0
 
 ### Minor Changes
