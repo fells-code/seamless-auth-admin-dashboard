@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@seamless-auth/react": "^0.20.1",
-    "@seamless-auth/types": "^0.40.0",
+    "@seamless-auth/types": "^0.41.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.1",
     "clsx": "^2.1.1",
