@@ -7,86 +7,152 @@
 import { useEffect, useState } from "react";
 import { Loader2, ShieldAlert } from "lucide-react";
 import { useAuth, useAuthClient } from "@seamless-auth/react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { getLastProtectedRoute } from "../lib/lastRoute";
 import {
-  getMagicLinkConfirmation,
+  confirmMagicLinkSignIn,
+  describeMagicLinkDevice,
+  finishMagicLinkSignIn,
+  parseMagicLinkUrl,
+  verifyMagicLinkSignIn,
   type MagicLinkConfirmation,
-} from "../lib/magicLinkConfirmation";
+  type MagicLinkVerification as Verification,
+} from "@seamless-auth/client";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { getLastProtectedRoute } from "../lib/lastRoute";
 import { useToast } from "../hooks/useToast";
 
+type SignInResult =
+  | Exclude<Verification, { status: "verified" }>
+  | { status: "signed-in" | "elsewhere" };
+
+interface MagicLinkAttempt {
+  code: string | null;
+  result: Promise<SignInResult>;
+}
+
+// A link can be used once, and from API 0.24 a wrong or missing code spends it.
+// Keyed by token so a second mount (StrictMode, or PublicAuthRoute swapping in
+// its loading screen) reuses the first request instead of sending another, and
+// still has the code after it has been taken out of the address bar.
+const attempts = new Map<string, MagicLinkAttempt>();
+
+/**
+ * Where the emailed link lands: `?token=<token>#code=<code>`. The code sits in
+ * the fragment so it never reaches a server log or a Referer. From API 0.24 the
+ * verify call never signs in by itself, and the link is confirmed with the
+ * code, at once when it was opened on the device that asked for it. Older APIs
+ * ignore the code, and their links carry none.
+ */
 export default function MagicLinkVerification() {
   const authClient = useAuthClient();
   const { markSignedIn, refreshSession } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const [searchParams] = useSearchParams();
+  const token = searchParams.get("token");
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] =
     useState<MagicLinkConfirmation | null>(null);
-  const [outcome, setOutcome] = useState<"approved" | "declined" | null>(null);
+  const [outcome, setOutcome] = useState<
+    "approved" | "declined" | "elsewhere" | null
+  >(null);
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState("");
 
   useEffect(() => {
     let active = true;
-    const token = searchParams.get("token");
+    let attempt = token ? attempts.get(token) : undefined;
 
-    async function verify() {
-      if (!token) {
-        const message = "Missing magic-link token.";
-        setError(message);
-        toast.error("Magic-link verification failed", message);
-        return;
-      }
+    if (token && !attempt) {
+      const { code } = parseMagicLinkUrl({ hash: location.hash });
+      attempt = {
+        code,
+        result: (async (): Promise<SignInResult> => {
+          const verification = await verifyMagicLinkSignIn({
+            client: authClient,
+            token,
+            code,
+          });
+          if (verification.status !== "verified") return verification;
 
-      try {
-        const { error } = await authClient.verifyMagicLink(token);
-        if (error) {
-          const pending = getMagicLinkConfirmation(error);
-          if (pending) {
-            // Opened on another device: the link is unused, and this device holds
-            // no session to collect, so it asks before anything is signed in.
-            if (active) setConfirmation(pending);
-            return;
+          const outcome = await finishMagicLinkSignIn({
+            client: authClient,
+            refreshSession,
+          });
+          if (outcome === "signed-in") {
+            markSignedIn();
+            toast.success("Signed in", "Magic-link verification completed.");
           }
-          throw new Error("Magic-link verification failed.");
-        }
+          return { status: outcome };
+        })().catch((cause: unknown) => ({ status: "failed", error: cause })),
+      };
+      attempts.set(token, attempt);
+    }
 
-        const channel = new BroadcastChannel("seamless-auth");
-        channel.postMessage({ type: "MAGIC_LINK_AUTH_SUCCESS" });
-        channel.close();
+    // Keeps the code out of history and away from anything that reads the
+    // address later. The attempt above already holds it.
+    if (location.hash) {
+      navigate(
+        { pathname: location.pathname, search: location.search },
+        { replace: true, state: location.state },
+      );
+    }
 
-        markSignedIn();
-        await refreshSession();
-        toast.success("Signed in", "Magic-link verification completed.");
+    const result: Promise<SignInResult> =
+      attempt?.result ??
+      Promise.resolve({
+        status: "failed",
+        error: new Error("Missing magic-link token."),
+      });
 
-        if (active) {
+    void result.then((result) => {
+      if (!active) return;
+
+      switch (result.status) {
+        case "signed-in":
           navigate(getLastProtectedRoute(), { replace: true });
-        }
-      } catch {
-        if (active) {
-          const message = "Magic-link verification failed.";
+          return;
+        case "elsewhere":
+          setOutcome("elsewhere");
+          return;
+        case "confirmation-required":
+          // Opened on another device: the link is unused, and this device
+          // holds no session to collect, so it asks before anything is signed in.
+          setConfirmation(result.confirmation);
+          return;
+        case "failed": {
+          const message = token
+            ? "Magic-link verification failed."
+            : "Missing magic-link token.";
           setError(message);
           toast.error("Magic-link verification failed", message);
         }
       }
-    }
-
-    void verify();
+    });
 
     return () => {
       active = false;
     };
-  }, [authClient, markSignedIn, navigate, refreshSession, searchParams, toast]);
+  }, [
+    authClient,
+    location,
+    markSignedIn,
+    navigate,
+    refreshSession,
+    toast,
+    token,
+  ]);
 
   async function approve() {
-    const token = searchParams.get("token");
     if (!token) return;
 
     setConfirming(true);
     setConfirmError("");
-    const { error } = await authClient.confirmMagicLink(token);
+    const { error } = await confirmMagicLinkSignIn({
+      client: authClient,
+      token,
+      code: attempts.get(token)?.code,
+    });
     setConfirming(false);
 
     if (error) {
@@ -99,13 +165,32 @@ export default function MagicLinkVerification() {
     setOutcome("approved");
   }
 
+  if (outcome === "elsewhere") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-base px-6 text-primary">
+        <div className="w-full max-w-md rounded-2xl border border-subtle bg-surface p-6 text-center shadow-lg">
+          <div className="space-y-3">
+            <h1 className="text-lg font-semibold tracking-tight">
+              Sign-in completed
+            </h1>
+            <p role="status" className="text-sm text-muted">
+              The link was opened in a different browser from the one that asked
+              for it. Return to that browser to continue.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (confirmation) {
-    const when = confirmation.requestedAt
-      ? ` on ${confirmation.requestedAt.toLocaleString(undefined, {
+    const requestedAt = new Date(confirmation.requestedAt);
+    const when = Number.isNaN(requestedAt.getTime())
+      ? ""
+      : ` on ${requestedAt.toLocaleString(undefined, {
           dateStyle: "medium",
           timeStyle: "short",
-        })}`
-      : "";
+        })}`;
 
     return (
       <div className="flex min-h-screen items-center justify-center bg-base px-6 text-primary">
@@ -131,7 +216,7 @@ export default function MagicLinkVerification() {
               <>
                 <p className="text-sm text-muted">
                   A sign-in to the admin console was requested from{" "}
-                  {confirmation.deviceLabel}
+                  {describeMagicLinkDevice(confirmation.deviceClass)}
                   {when}. Approve it only if that was you.
                 </p>
                 {confirmError && (

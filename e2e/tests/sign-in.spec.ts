@@ -245,6 +245,94 @@ test.describe("magic link verification page", () => {
     ).toBeTruthy();
   });
 
+  test("confirms with the code from the link on the device that asked", async ({
+    page,
+    api,
+  }) => {
+    let confirmed = false;
+    let signedIn = false;
+
+    api.get("/users/me", () =>
+      signedIn
+        ? { json: ADMIN_SESSION }
+        : { status: 401, json: { error: "Unauthorized" } },
+    );
+    api.get("/step-up/status", { json: { fresh: false } });
+    api.get("/magic-link/verify/:token", {
+      status: 409,
+      json: {
+        error: "confirmation_required",
+        sameDevice: true,
+        requestedFrom: {
+          deviceClass: "macos",
+          requestedAt: "2026-10-18T12:00:00.000Z",
+        },
+      },
+    });
+    api.post("/magic-link/verify/:token/confirm", ({ payload }) => {
+      if ((payload as { code?: string } | undefined)?.code !== "link-code") {
+        return { status: 400, json: { error: "invalid_request" } };
+      }
+      confirmed = true;
+      return { json: { message: "Success" } };
+    });
+    api.get("/magic-link/check", () => {
+      if (!confirmed) return { status: 204 };
+      signedIn = true;
+      return { json: { message: "Success" } };
+    });
+
+    await page.goto("/verify-magiclink?token=emailed-token#code=link-code");
+
+    await expect(page.getByRole("navigation")).toBeVisible();
+    expect(
+      api.lastCall("POST", "/magic-link/verify/emailed-token/confirm")?.payload,
+    ).toEqual({ code: "link-code" });
+    expect(page.url()).not.toContain("link-code");
+  });
+
+  test("approves a link opened on another device with its code", async ({
+    page,
+    api,
+  }) => {
+    api.get("/users/me", { status: 401, json: { error: "Unauthorized" } });
+    api.get("/step-up/status", {
+      status: 401,
+      json: { error: "Unauthorized" },
+    });
+    api.get("/magic-link/verify/:token", {
+      status: 409,
+      json: {
+        error: "confirmation_required",
+        sameDevice: false,
+        requestedFrom: {
+          deviceClass: "windows",
+          requestedAt: "2026-10-18T12:00:00.000Z",
+        },
+      },
+    });
+    api.post("/magic-link/verify/:token/confirm", {
+      json: { message: "Success" },
+    });
+
+    await page.goto("/verify-magiclink?token=emailed-token#code=link-code");
+
+    await expect(
+      page.getByRole("heading", { name: "Confirm this sign-in" }),
+    ).toBeVisible();
+    await expect(page.getByText(/requested from a Windows PC/)).toBeVisible();
+    await page
+      .getByRole("button", { name: "Yes, sign in that device" })
+      .click();
+
+    await expect(page.getByRole("status")).toContainText(
+      "Return to your other device",
+    );
+    expect(
+      api.lastCall("POST", "/magic-link/verify/emailed-token/confirm")?.payload,
+    ).toEqual({ code: "link-code" });
+  });
+
   test("offers a way back when the link has expired", async ({ page, api }) => {
     api.get("/users/me", { status: 401, json: { error: "Unauthorized" } });
     api.get("/step-up/status", {
