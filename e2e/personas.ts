@@ -14,6 +14,7 @@ import {
   makeEvent,
   makeEventSummary,
   makeFunnelMetrics,
+  makeLifetimeMetrics,
   makeSignInMetrics,
   makeLoginStats,
   makeMembership,
@@ -146,6 +147,7 @@ export function seedDeployment(api: MockApi) {
   api.get("/internal/auth-events/summary", { json: makeEventSummary() });
   api.get("/internal/auth-events/login-stats", { json: makeLoginStats() });
   api.get("/internal/metrics/funnel", { json: makeFunnelMetrics() });
+  api.get("/internal/metrics/lifetime", { json: makeLifetimeMetrics() });
   api.get("/internal/metrics/sign-ins", { json: makeSignInMetrics() });
   api.get("/admin/review-accounts", {
     json: {

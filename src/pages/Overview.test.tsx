@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 
 // Covered by its own tests; it fetches from a route this suite does not mock.
 vi.mock("../components/ReviewAccountsNotice", () => ({ default: () => null }));
+vi.mock("../components/LifetimeTotals", () => ({ default: () => null }));
 
 vi.mock("../hooks/useDashboard", () => ({ useDashboard: mocks.useDashboard }));
 vi.mock("../hooks/useAuthTimeseries", () => ({

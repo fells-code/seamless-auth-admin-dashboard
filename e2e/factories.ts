@@ -312,6 +312,22 @@ export function makeDashboardMetrics(overrides: Record<string, number> = {}) {
   };
 }
 
+export function makeLifetimeMetrics(
+  overrides: Record<string, number | string | null> = {},
+) {
+  return {
+    countedSince: "2026-01-15T12:00:00.000Z",
+    usersCreated: 1_342,
+    loginSuccess: 48_210,
+    loginFailed: 2_790,
+    successRate: 48_210 / 51_000,
+    otpUsage: 9_120,
+    passkeyUsage: 36_400,
+    events: 210_000,
+    ...overrides,
+  };
+}
+
 /** Hourly buckets ending at NOW, so the line chart always has a real shape. */
 export function makeTimeseries(points = 6) {
   return {
