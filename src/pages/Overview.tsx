@@ -25,6 +25,7 @@ import { Section } from "../components/Section";
 import { QueryErrorState, StateMessage } from "../components/StateMessage";
 import RangeFilter from "../components/RangeFilter";
 import ReviewAccountsNotice from "../components/ReviewAccountsNotice";
+import LifetimeTotals from "../components/LifetimeTotals";
 import { ApiError } from "../lib/api";
 import { getErrorMessage } from "../lib/errorMessage";
 import { formatBytes } from "../lib/formatBytes";
@@ -311,6 +312,8 @@ export default function Overview() {
           </div>
         </div>
       </section>
+
+      <LifetimeTotals />
 
       {showFigures && (
         <>

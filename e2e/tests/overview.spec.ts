@@ -28,6 +28,22 @@ test.describe("Overview", () => {
     );
   });
 
+  test("renders the lifetime totals beside the ranged figures", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("writeAdmin");
+
+    await expect(
+      page.getByRole("heading", { name: "Lifetime", level: 2 }),
+    ).toBeVisible();
+    await expect(statCard(page, "Users created")).toContainText("1,342");
+    await expect(statCard(page, "Successful sign-ins")).toContainText(
+      "51,000 total attempts, 95% succeeded",
+    );
+    await expect(statCard(page, "Audit events")).toContainText("210,000");
+  });
+
   test("renders both charts without a runtime error", async ({
     page,
     signInAs,
