@@ -180,6 +180,44 @@ test.describe("Users directory", () => {
 
     await expectErrorState(page, "Could not load users");
   });
+
+  test("keeps the pinned actions column clear of what scrolls under it", async ({
+    page,
+    api,
+    signInAs,
+  }) => {
+    // Narrow enough that the filter columns run beneath the actions column.
+    await page.setViewportSize({ width: 1024, height: 900 });
+    seedDirectory(api);
+    await signInAs("writeAdmin", "/users");
+
+    const table = page.getByRole("table");
+    const header = table.getByRole("columnheader", { name: "Actions" });
+    const row = table.getByRole("row").filter({ hasText: "ada@example.com" });
+    const cell = row.getByRole("cell").last();
+
+    await expect(table.getByLabel("Filter by Last Sign-in")).toBeAttached();
+    expect(
+      await table.evaluate(
+        (el) => el.parentElement!.scrollWidth > el.parentElement!.clientWidth,
+      ),
+    ).toBe(true);
+
+    for (const pinned of [header, cell]) {
+      const uncovered = await pinned.evaluate((el) => {
+        const own = el.getBoundingClientRect();
+        const siblings = [...el.parentElement!.children].map((child) =>
+          child.getBoundingClientRect(),
+        );
+        return {
+          above: own.top - Math.min(...siblings.map((box) => box.top)),
+          below: Math.max(...siblings.map((box) => box.bottom)) - own.bottom,
+        };
+      });
+      expect(uncovered.above).toBeLessThanOrEqual(1);
+      expect(uncovered.below).toBeLessThanOrEqual(1);
+    }
+  });
 });
 
 test.describe("create user", () => {
