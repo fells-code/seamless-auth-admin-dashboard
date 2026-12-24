@@ -563,7 +563,7 @@ export default function Table<T extends Record<string, unknown>>({
               {actions.length > 0 && (
                 <div
                   role="columnheader"
-                  className="sticky right-0 z-40 bg-surface text-right shadow-[-18px_0_24px_-24px_rgba(15,23,42,0.9)]"
+                  className="sticky right-0 z-40 self-stretch bg-surface text-right shadow-[-18px_0_24px_-24px_rgba(15,23,42,0.9)]"
                 >
                   Actions
                 </div>
@@ -628,7 +628,7 @@ export default function Table<T extends Record<string, unknown>>({
                       {actions.length > 0 && (
                         <div
                           role="cell"
-                          className="sticky right-0 z-30 flex justify-end gap-2 bg-inherit shadow-[-18px_0_24px_-24px_rgba(15,23,42,0.9)]"
+                          className="sticky right-0 z-30 flex items-center justify-end gap-2 self-stretch bg-inherit shadow-[-18px_0_24px_-24px_rgba(15,23,42,0.9)]"
                         >
                           {actions.map((action, idx) => {
                             const Icon = action.icon;
