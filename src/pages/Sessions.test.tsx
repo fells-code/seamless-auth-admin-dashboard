@@ -98,10 +98,11 @@ function renderPage(rows?: typeof sessions) {
 
 describe("Sessions", () => {
   beforeEach(() => {
+    localStorage.clear();
     Object.values(mocks).forEach((mock) => mock.mockReset?.());
 
     mocks.useSessions.mockReturnValue({
-      data: { sessions, total: sessions.length },
+      data: { sessions, total: sessions.length, appliedFilters: [] },
       isLoading: false,
       isError: false,
       error: null,
@@ -233,10 +234,12 @@ describe("Sessions", () => {
     renderPage();
 
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
-    expect(mocks.useSessions).toHaveBeenLastCalledWith({
-      limit: 50,
-      offset: 50,
-    });
+    expect(mocks.useSessions).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        limit: 50,
+        offset: 50,
+      }),
+    );
 
     fireEvent.click(screen.getAllByRole("button", { name: /revoke/i })[0]);
     await waitFor(() => expect(mocks.revokeMutate).toHaveBeenCalled());
@@ -246,10 +249,12 @@ describe("Sessions", () => {
     // Without this the next fetch asks for an offset past the end of the
     // result set and the screen renders an empty page.
     await waitFor(() =>
-      expect(mocks.useSessions).toHaveBeenLastCalledWith({
-        limit: 50,
-        offset: 0,
-      }),
+      expect(mocks.useSessions).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          limit: 50,
+          offset: 0,
+        }),
+      ),
     );
   });
 
@@ -296,12 +301,14 @@ describe("Sessions", () => {
   it("asks the server for an explicit window instead of its default page", () => {
     renderPage();
 
-    expect(mocks.useSessions).toHaveBeenCalledWith({ limit: 50, offset: 0 });
+    expect(mocks.useSessions).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 50, offset: 0 }),
+    );
   });
 
   it("reports the deployment total rather than the size of the loaded page", () => {
     mocks.useSessions.mockReturnValue({
-      data: { sessions, total: 137 },
+      data: { sessions, total: 137, appliedFilters: [] },
       isLoading: false,
       isError: false,
       error: null,
@@ -322,7 +329,7 @@ describe("Sessions", () => {
 
   it("fetches the next server page rather than paging the loaded rows", () => {
     mocks.useSessions.mockReturnValue({
-      data: { sessions, total: 137 },
+      data: { sessions, total: 137, appliedFilters: [] },
       isLoading: false,
       isError: false,
       error: null,
@@ -334,15 +341,17 @@ describe("Sessions", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
 
-    expect(mocks.useSessions).toHaveBeenLastCalledWith({
-      limit: 50,
-      offset: 50,
-    });
+    expect(mocks.useSessions).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        limit: 50,
+        offset: 50,
+      }),
+    );
   });
 
-  it("says when a search or filter only narrowed the loaded page", () => {
+  it("searches and filters every session, from the first page", async () => {
     mocks.useSessions.mockReturnValue({
-      data: { sessions, total: 137 },
+      data: { sessions, total: 137, appliedFilters: [] },
       isLoading: false,
       isError: false,
       error: null,
@@ -352,39 +361,35 @@ describe("Sessions", () => {
     });
 
     renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Idle for 24 hours" }));
+    fireEvent.change(screen.getByPlaceholderText("Search by IP or device"), {
+      target: { value: "10.0.0.1" },
+    });
 
-    fireEvent.change(
-      screen.getByPlaceholderText("Search this page by IP or device"),
-      { target: { value: "10.0.0.1" } },
+    await waitFor(() =>
+      expect(mocks.useSessions).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          offset: 0,
+          activity: "idle",
+          search: "10.0.0.1",
+        }),
+      ),
     );
 
-    expect(
-      screen.getByText("Showing 1 of 2 sessions on this page"),
-    ).toBeInTheDocument();
-
-    // The pager keeps describing the deployment, so the operator can tell the
-    // difference between "not on this page" and "not in the deployment".
-    expect(screen.getByText("Showing 1-2 of 137")).toBeInTheDocument();
+    // The rows are the server's answer. Narrowing them again would hide matches.
+    expect(screen.getByText("10.0.0.2")).toBeInTheDocument();
+    expect(screen.getByText("Matching Sessions")).toBeInTheDocument();
   });
 
-  it("keeps the current page when a filter changes", () => {
-    mocks.useSessions.mockReturnValue({
-      data: { sessions, total: 137 },
-      isLoading: false,
-      isError: false,
-      error: null,
-      refetch: mocks.refetch,
-      isFetching: false,
-      dataUpdatedAt: now,
-    });
+  it("offers no search or filters against an API that would ignore them", () => {
+    renderPage(sessions);
 
-    renderPage();
-    fireEvent.click(screen.getByRole("button", { name: /next/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Recent/ }));
-
-    expect(mocks.useSessions).toHaveBeenLastCalledWith({
-      limit: 50,
-      offset: 50,
-    });
+    expect(
+      screen.getByText("Search and filters need a newer API"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("Search by IP or device"),
+    ).not.toBeInTheDocument();
   });
 });

@@ -142,11 +142,13 @@ test.describe("Sessions", () => {
     api,
     signInAs,
   }) => {
-    api.get("/admin/sessions", { json: { sessions: [], total: 0 } });
+    api.get("/admin/sessions", {
+      json: { sessions: [], total: 0, appliedFilters: [] },
+    });
 
     await signInAs("writeAdmin", "/sessions");
 
-    await expect(page.getByText("No sessions match this view")).toBeVisible();
+    await expect(page.getByText("No live sessions")).toBeVisible();
   });
 
   test("holds a skeleton while the inventory loads", async ({
@@ -208,7 +210,7 @@ test.describe("Sessions", () => {
     await expect(page.getByText("198.51.100.4")).toBeVisible();
   });
 
-  test("filters the loaded rows by search", async ({ page, signInAs }) => {
+  test("searches every session on the server", async ({ page, signInAs }) => {
     await signInAs("writeAdmin", "/sessions");
 
     await page.getByPlaceholder(/Search/).fill("203.0.113.11");

@@ -47,6 +47,35 @@ describe("useUsers", () => {
     );
   });
 
+  it("sends column filters and the sort", async () => {
+    const { result } = renderHook(
+      () =>
+        useUsers({
+          role: "admin",
+          verified: false,
+          activity: "active_session",
+          sort: { key: "lastLogin", order: "desc" },
+        }),
+      { wrapper: createWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(apiFetch).toHaveBeenCalledWith(
+      "/admin/users?role=admin&verified=false&activeSession=true&sort=lastLogin&order=desc",
+    );
+  });
+
+  it("does not send a blank search, which the API refuses", async () => {
+    const { result } = renderHook(() => useUsers({ search: "   " }), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(apiFetch).toHaveBeenCalledWith("/admin/users?");
+  });
+
   it("omits zero and empty values so defaults are left to the API", async () => {
     const { result } = renderHook(
       () => useUsers({ limit: 25, offset: 0, search: "" }),

@@ -71,7 +71,9 @@ export function seedDeployment(api: MockApi) {
   ];
 
   // Users
-  api.get("/admin/users", { json: { users, total: users.length } });
+  api.get("/admin/users", {
+    json: { users, total: users.length, appliedFilters: [] },
+  });
   api.post("/admin/users", ({ payload }) =>
     makeUser(payload as Record<string, never>),
   );
@@ -99,7 +101,16 @@ export function seedDeployment(api: MockApi) {
   );
 
   // Sessions
-  api.get("/admin/sessions", { json: { sessions, total: sessions.length } });
+  api.get("/admin/sessions", ({ url }) => {
+    const search = url.searchParams.get("search");
+    const matched = sessions.filter(
+      (session) => !search || session.ipAddress?.includes(search),
+    );
+
+    return {
+      json: { sessions: matched, total: matched.length, appliedFilters: [] },
+    };
+  });
   api.delete("/admin/sessions/by-id/:id", { json: { message: "Revoked" } });
   api.delete("/admin/sessions/:userId/revoke-all", { json: { revoked: 2 } });
 

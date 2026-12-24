@@ -4,9 +4,18 @@
  * See LICENSE file in the project root for full license information
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from "lucide-react";
+import { PAGE_SIZE_OPTIONS } from "../hooks/usePagination";
+import type { ListSort } from "../lib/listQuery";
 
 type ColumnWidth =
   "compact" | "small" | "medium" | "large" | "wide" | "fluid" | number | string;
@@ -19,6 +28,16 @@ type Column<T, K extends keyof T = keyof T> = {
   align?: "left" | "center" | "right";
   render?: (value: T[K], row: T) => React.ReactNode;
   wrap?: boolean;
+  /** A choice list in the column header. The caller applies it to the query. */
+  filter?: ColumnFilter;
+};
+
+export type ColumnFilter = {
+  value: string;
+  onChange: (value: string) => void;
+  options: readonly { value: string; label: string }[];
+  /** Names the choice that filters nothing. */
+  allLabel?: string;
 };
 
 /**
@@ -163,6 +182,10 @@ export default function Table<T extends Record<string, unknown>>({
   rowKey,
   label = "Results",
   rowLabel,
+  sort,
+  onSortChange,
+  pageSizeOptions = PAGE_SIZE_OPTIONS,
+  onPageSizeChange,
 }: {
   columns: AnyColumn<T>[];
   data: T[];
@@ -187,10 +210,22 @@ export default function Table<T extends Record<string, unknown>>({
   label?: string;
   /** Names a row's select checkbox. Defaults to its position. */
   rowLabel?: (row: T, index: number) => string;
+  /**
+   * The sort the server applied. Pass it with `onSortChange` when the endpoint
+   * orders the whole result set; without them a sort covers the loaded rows.
+   */
+  sort?: ListSort | null;
+  onSortChange?: (sort: ListSort) => void;
+  pageSizeOptions?: number[];
+  onPageSizeChange?: (limit: number) => void;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [sortKey, setSortKey] = useState<keyof T | null>(null);
-  const [direction, setDirection] = useState<"asc" | "desc">("asc");
+  const [localSort, setLocalSort] = useState<ListSort | null>(null);
+  const pageSizeId = useId();
+  const sortsOnServer = onSortChange !== undefined;
+  const activeSort = sortsOnServer ? sort : localSort;
+  const sortKey = activeSort?.key ?? null;
+  const direction = activeSort?.order ?? "asc";
   const [scrollState, setScrollState] = useState({
     canScrollLeft: false,
     canScrollRight: false,
@@ -248,16 +283,20 @@ export default function Table<T extends Record<string, unknown>>({
   }, [selectedKeys, data.length]);
 
   const handleSort = (key: keyof T) => {
-    if (sortKey === key) {
-      setDirection(direction === "asc" ? "desc" : "asc");
+    const next: ListSort = {
+      key: String(key),
+      order: sortKey === key && direction === "asc" ? "desc" : "asc",
+    };
+
+    if (onSortChange) {
+      onSortChange(next);
     } else {
-      setSortKey(key);
-      setDirection("asc");
+      setLocalSort(next);
     }
   };
 
   const sortedData = [...data].sort((a, b) => {
-    if (!sortKey) return 0;
+    if (!sortKey || sortsOnServer) return 0;
 
     const valA = a[sortKey];
     const valB = b[sortKey];
@@ -392,11 +431,11 @@ export default function Table<T extends Record<string, unknown>>({
 
           {sortKey && (
             <div className="rounded-full border border-subtle bg-surface px-3 py-1 text-xs text-muted">
-              Sorted by {String(sortKey)} {direction}
+              {`Sorted by ${columns.find((column) => column.key === sortKey)?.label ?? sortKey} ${direction}`}
               {/* The sort only ever covers the rows the table holds. Saying so
                   keeps the indicator from implying the whole result set is
                   ordered when it is not. */}
-              {isPaginated && " (this page only)"}
+              {isPaginated && !sortsOnServer && " (this page only)"}
             </div>
           )}
         </div>
@@ -467,28 +506,55 @@ export default function Table<T extends Record<string, unknown>>({
                             : "descending"
                           : "none"
                     }
-                    className={clsx(
-                      "flex min-w-0 items-center gap-1",
-                      getAlignmentClass(col.align),
-                    )}
+                    aria-label={col.filter ? col.label : undefined}
+                    className="min-w-0 space-y-2 self-start"
                   >
-                    {col.sortable ? (
-                      <button
-                        type="button"
-                        onClick={() => handleSort(col.key)}
-                        className="flex min-w-0 items-center gap-1 transition hover:text-primary"
-                      >
+                    <div
+                      className={clsx(
+                        "flex min-w-0 items-center gap-1",
+                        getAlignmentClass(col.align),
+                      )}
+                    >
+                      {col.sortable ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSort(col.key)}
+                          className="flex min-w-0 items-center gap-1 transition hover:text-primary"
+                        >
+                          <span className={clsx(!col.wrap && "truncate")}>
+                            {col.label}
+                          </span>
+                          <SortIcon size={12} />
+                        </button>
+                      ) : (
+                        // Not a button: a non-sortable header used to be a tab
+                        // stop that did nothing when activated.
                         <span className={clsx(!col.wrap && "truncate")}>
                           {col.label}
                         </span>
-                        <SortIcon size={12} />
-                      </button>
-                    ) : (
-                      // Not a button: a non-sortable header used to be a tab
-                      // stop that did nothing when activated.
-                      <span className={clsx(!col.wrap && "truncate")}>
-                        {col.label}
-                      </span>
+                      )}
+                    </div>
+                    {col.filter && (
+                      <select
+                        aria-label={`Filter by ${col.label}`}
+                        value={col.filter.value}
+                        onChange={(event) =>
+                          col.filter?.onChange(event.target.value)
+                        }
+                        className={clsx(
+                          "w-full rounded-md border bg-surface-alt px-2 py-1 text-xs normal-case tracking-normal text-primary outline-none transition focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]",
+                          col.filter.value
+                            ? "border-[var(--primary)]"
+                            : "border-subtle",
+                        )}
+                      >
+                        <option value="">{col.filter.allLabel ?? "All"}</option>
+                        {col.filter.options.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
                     )}
                   </div>
                 );
@@ -638,8 +704,30 @@ export default function Table<T extends Record<string, unknown>>({
 
       {total !== undefined && onPageChange && (
         <div className="flex flex-col gap-3 border-t border-subtle px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-sm text-muted">
-            Showing {rangeStart}-{rangeEnd} of {total}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+            <span>
+              Showing {rangeStart}-{rangeEnd} of {total}
+            </span>
+
+            {onPageSizeChange && (
+              <span className="flex items-center gap-2">
+                <label htmlFor={pageSizeId}>Rows per page</label>
+                <select
+                  id={pageSizeId}
+                  value={limit}
+                  onChange={(event) =>
+                    onPageSizeChange(Number(event.target.value))
+                  }
+                  className="rounded-md border border-subtle bg-surface-alt px-2 py-1 text-sm text-primary outline-none transition focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                >
+                  {pageSizeOptions.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </span>
+            )}
           </div>
 
           <div className="flex gap-2 self-start sm:self-auto">

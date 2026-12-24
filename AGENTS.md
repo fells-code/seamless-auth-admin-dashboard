@@ -198,6 +198,11 @@ Important current API contract:
 - Admin user deletion calls `DELETE /admin/users` with `{ "userId": "..." }` in the JSON body, which becomes `DELETE /auth/admin/users` at the dashboard boundary.
 - Do not change user deletion back to `DELETE /admin/users/:userId`; that route is not part of the current Seamless Auth API contract.
 
+List endpoints that filter server-side answer with `appliedFilters`. When it is missing, the API
+ignored the filters and returned every row, so hide the controls and say so. A paged `Table` should
+get `filter`, `sort` and `onSortChange` from the query, never narrow the loaded page, and use
+`usePagination` for its page size.
+
 Prefer adding a new dedicated hook over inlining `fetch` inside a page.
 
 Every admin write the API guards with step-up calls `ensureStepUp()` from `useStepUpGuard` before
@@ -222,7 +227,7 @@ Current page intent:
 - `SignIn.tsx`: custom Seamless Auth headless-client sign-in flow for admins
 - `MagicLinkVerification.tsx`: magic-link callback verification and session refresh
 - `Overview.tsx`: operator landing page with stats, charts, and investigation entry points
-- `Users.tsx`: searchable user directory with create, edit, and delete actions
+- `Users.tsx`: user directory with search, column filters and sort applied by the API across every user and kept in the URL, plus create, edit, and delete actions
 - `UserDetail.tsx`: single-user overview, sessions, credentials, events, and anomalies
 - `Organizations.tsx`: organization directory, details, and membership management
 - `Roles.tsx`: the permission catalogue, organization role catalogue, and what each role grants. Instance roles are listed for their mappings but stay defined in `SystemConfig.tsx`. An API older than v0.23 answers 404 on these routes, which is a state of its own rather than an error
@@ -231,7 +236,7 @@ Current page intent:
 - `Resources.tsx`: OpenID Provider resources (APIs), their audience identifier, scopes, and token TTL
 - `Enrollment.tsx`: passkey enrollment status by user, and enrollment invites
 - `Coverage.tsx`: authentication coverage report for assessments, with the API's CSV download
-- `Sessions.tsx`: global session inventory and revoke actions
+- `Sessions.tsx`: global session inventory with API-side search, activity filters and sort, and revoke actions
 - `Events.tsx`: auth event browsing and filtering, including grouped quick filters
 - `Webhooks.tsx`: webhook endpoints, secret rotation (shown once through `SigningSecretDialog`), test events, and the delivery log with its dead letter view, cursor paging and redeliver
 - `LoginHooks.tsx`: one login hook per trigger, its failure mode, test call, secret rotation, and invocation log

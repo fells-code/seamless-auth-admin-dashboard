@@ -47,6 +47,26 @@ describe("useSessions", () => {
     expect(apiFetch).toHaveBeenCalledWith("/admin/sessions?limit=50&offset=50");
   });
 
+  it.each([
+    ["recent", "usedSince"],
+    ["idle", "notUsedSince"],
+    ["expiring", "expiresBefore"],
+  ] as const)("filters %s sessions with %s", async (activity, param) => {
+    const { result } = renderHook(
+      () => useSessions({ activity, search: " 10.0 " }),
+      { wrapper: createWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    const query = new URLSearchParams(
+      String(apiFetch.mock.calls[0][0]).split("?")[1],
+    );
+    expect([...query.keys()]).toEqual(["search", param]);
+    expect(query.get("search")).toBe("10.0");
+    expect(Date.parse(query.get(param)!)).not.toBeNaN();
+  });
+
   it("omits a zero offset so the API applies its own default", async () => {
     const { result } = renderHook(() => useSessions({ limit: 50, offset: 0 }), {
       wrapper: createWrapper(),
