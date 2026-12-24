@@ -57,7 +57,7 @@ describe("Table", () => {
     expect(
       screen.getAllByText(/Alice|Charlie/).map((cell) => cell.textContent),
     ).toEqual(["Alice", "Charlie"]);
-    expect(screen.getByText("Sorted by name asc")).toBeInTheDocument();
+    expect(screen.getByText("Sorted by Name asc")).toBeInTheDocument();
   });
 
   it("keeps column headers and rows in the same horizontal scroll region", () => {
@@ -365,7 +365,7 @@ describe("Table", () => {
 
     // The indicator previously implied the whole result set was ordered.
     expect(
-      screen.getByText("Sorted by name asc (this page only)"),
+      screen.getByText("Sorted by Name asc (this page only)"),
     ).toBeInTheDocument();
   });
 
@@ -376,7 +376,7 @@ describe("Table", () => {
 
     await user.click(screen.getByRole("button", { name: /name/i }));
 
-    expect(screen.getByText("Sorted by name asc")).toBeInTheDocument();
+    expect(screen.getByText("Sorted by Name asc")).toBeInTheDocument();
   });
 
   it("reports the range the page covers, not the rows left after filtering", () => {
@@ -438,5 +438,95 @@ describe("Table", () => {
     expect(
       screen.queryByRole("button", { name: "Delete built-in" }),
     ).toBeNull();
+  });
+
+  it("leaves ordering to the caller when it sorts on the server", async () => {
+    const user = userEvent.setup();
+    const onSortChange = vi.fn();
+    const table = (sort: { key: string; order: "asc" | "desc" } | null) => (
+      <Table
+        data={[
+          { id: "1", name: "Zoe" },
+          { id: "2", name: "Ada" },
+        ]}
+        total={40}
+        sort={sort}
+        onSortChange={onSortChange}
+        columns={[{ key: "name", label: "Name", sortable: true }]}
+      />
+    );
+    const { rerender } = render(table(null));
+
+    await user.click(screen.getByRole("button", { name: "Name" }));
+    expect(onSortChange).toHaveBeenLastCalledWith({
+      key: "name",
+      order: "asc",
+    });
+
+    rerender(table({ key: "name", order: "asc" }));
+
+    // The rows stay as the server sent them, and the label claims no page scope.
+    const cells = screen.getAllByRole("cell").map((cell) => cell.textContent);
+    expect(cells).toEqual(["Zoe", "Ada"]);
+    expect(screen.getByText("Sorted by Name asc")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Name" }));
+    expect(onSortChange).toHaveBeenLastCalledWith({
+      key: "name",
+      order: "desc",
+    });
+  });
+
+  it("reports a column filter choice without dropping the header name", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+
+    render(
+      <Table
+        data={[{ id: "1", role: "admin" }]}
+        columns={[
+          {
+            key: "role",
+            label: "Access",
+            filter: {
+              value: "",
+              onChange,
+              options: [{ value: "admin", label: "Admin" }],
+              allLabel: "All roles",
+            },
+          },
+        ]}
+      />,
+    );
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Filter by Access" }),
+      "admin",
+    );
+
+    expect(onChange).toHaveBeenCalledWith("admin");
+    expect(
+      screen.getByRole("columnheader", { name: "Access" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers larger pages", async () => {
+    const user = userEvent.setup();
+    const onPageSizeChange = vi.fn();
+
+    render(
+      <Table
+        data={[{ id: "1", name: "Ada" }]}
+        columns={[{ key: "name", label: "Name" }]}
+        total={300}
+        limit={25}
+        onPageChange={vi.fn()}
+        onPageSizeChange={onPageSizeChange}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText("Rows per page"), "100");
+
+    expect(onPageSizeChange).toHaveBeenCalledWith(100);
   });
 });

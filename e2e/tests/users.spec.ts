@@ -44,11 +44,16 @@ function seedDirectory(api: MockApi, users = [...DIRECTORY]) {
 
   api.get("/admin/users", ({ url }) => {
     const search = url.searchParams.get("search");
-    const matched = search
-      ? directory.filter((user) => user.email.includes(search))
-      : directory;
+    const role = url.searchParams.get("role");
+    const matched = directory.filter(
+      (user) =>
+        (!search || user.email.includes(search)) &&
+        (!role || user.roles?.includes(role)),
+    );
 
-    return { json: { users: matched, total: matched.length } };
+    return {
+      json: { users: matched, total: matched.length, appliedFilters: [] },
+    };
   });
 
   api.post("/admin/users", ({ payload }) => {
@@ -78,7 +83,7 @@ test.describe("Users directory", () => {
     await signInAs("writeAdmin", "/users");
 
     await expect(page.getByText("ada@example.com")).toBeVisible();
-    await expect(page.getByText("admin:read")).toBeVisible();
+    await expect(page.getByRole("cell").getByText("admin:read")).toBeVisible();
     await expect(page.getByText("No phone on record")).toBeVisible();
     await expect(statCard(page, "Matched Users")).toContainText("2");
   });
@@ -105,6 +110,25 @@ test.describe("Users directory", () => {
     expect(searches.length).toBeLessThan(5);
   });
 
+  test("filters by column and keeps the filter after opening a user", async ({
+    page,
+    api,
+    signInAs,
+  }) => {
+    seedDirectory(api);
+
+    await signInAs("writeAdmin", "/users");
+    await page.getByLabel("Filter by Access").selectOption("admin:read");
+
+    await expect(page.getByText("ada@example.com")).toBeHidden();
+    await page.getByRole("button", { name: /^grace@example\.com\s/ }).click();
+    await expect(page).toHaveURL(/\/users\/user_2$/);
+
+    await page.goBack();
+    await expect(page.getByLabel("Filter by Access")).toHaveValue("admin:read");
+    await expect(page.getByText("ada@example.com")).toBeHidden();
+  });
+
   test("says when a search matched nothing", async ({
     page,
     api,
@@ -115,7 +139,7 @@ test.describe("Users directory", () => {
     await signInAs("writeAdmin", "/users");
     await page.getByPlaceholder("Search by email or phone").fill("nobody");
 
-    await expect(page.getByText("No users match this search")).toBeVisible();
+    await expect(page.getByText("No users match these filters")).toBeVisible();
   });
 
   test("opens a user from the directory", async ({ page, api, signInAs }) => {

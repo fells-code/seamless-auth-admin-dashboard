@@ -42,6 +42,7 @@ import { useAdminPermissions } from "../hooks/useAdminPermissions";
 import { useStepUpGuard } from "../hooks/useStepUpGuard";
 import { useToast } from "../hooks/useToast";
 import { useConfirm } from "../hooks/useConfirm";
+import { usePagination } from "../hooks/usePagination";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 
 type OrganizationRow = Organization & Record<string, unknown>;
@@ -69,17 +70,18 @@ function formatList(values?: string[]) {
   return values.join(", ");
 }
 
-const PAGE_SIZE = 50;
-
 export default function Organizations() {
-  const [offset, setOffset] = useState(0);
+  const { limit, offset, setLimit, setOffset } = usePagination(
+    "organizations",
+    50,
+  );
   const [organizationSearch, setOrganizationSearch] = useState("");
   // Debounced so a search is one request per pause rather than one per
   // keystroke, matching how the other server-filtered screens behave.
   const search = useDebouncedValue(organizationSearch, 300);
 
   const { data, isLoading, isError, error, refetch } = useOrganizations({
-    limit: PAGE_SIZE,
+    limit,
     offset,
     search,
   });
@@ -250,7 +252,7 @@ export default function Organizations() {
         // beyond the end of the result set, so the next fetch returns nothing
         // and the screen looks broken until Prev is pressed.
         if (organizations.length === 1 && offset > 0) {
-          setOffset(Math.max(0, offset - PAGE_SIZE));
+          setOffset(Math.max(0, offset - limit));
         }
       },
       onError: (error) => {
@@ -505,9 +507,10 @@ export default function Organizations() {
             data={organizations as OrganizationRow[]}
             rowLabel={(organization) => organization.name}
             total={total}
-            limit={PAGE_SIZE}
+            limit={limit}
             offset={offset}
             onPageChange={setOffset}
+            onPageSizeChange={setLimit}
             emptyTitle={
               search ? "No matching organizations" : "No organizations"
             }

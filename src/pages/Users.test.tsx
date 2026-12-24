@@ -11,6 +11,7 @@ import Users from "./Users";
 
 const mocks = vi.hoisted(() => ({
   useUsers: vi.fn(),
+  useRoles: vi.fn(),
   useDeleteUser: vi.fn(),
   useAdminPermissions: vi.fn(),
   useStepUpGuard: vi.fn(),
@@ -27,6 +28,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../hooks/useUsers", () => ({
   useUsers: mocks.useUsers,
+}));
+
+vi.mock("../hooks/useRoles", () => ({
+  useRoles: mocks.useRoles,
 }));
 
 vi.mock("../hooks/useDeleteUser", () => ({
@@ -71,9 +76,9 @@ const users = [
   },
 ];
 
-function renderPage() {
+function renderPage(path = "/users") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <Users />
     </MemoryRouter>,
   );
@@ -81,10 +86,12 @@ function renderPage() {
 
 describe("Users", () => {
   beforeEach(() => {
+    localStorage.clear();
     Object.values(mocks).forEach((mock) => mock.mockReset?.());
+    mocks.useRoles.mockReturnValue({ data: { roles: ["user", "admin"] } });
 
     mocks.useUsers.mockReturnValue({
-      data: { users, total: 2 },
+      data: { users, total: 2, appliedFilters: [] },
       isLoading: false,
       isError: false,
       error: null,
@@ -201,7 +208,7 @@ describe("Users", () => {
   it("steps back a page when the last row on it is deleted", async () => {
     // One row left, and the table is on page 2.
     mocks.useUsers.mockReturnValue({
-      data: { users: [users[0]], total: 11 },
+      data: { users: [users[0]], total: 26 },
       isLoading: false,
       isError: false,
       error: null,
@@ -237,5 +244,88 @@ describe("Users", () => {
     expect(screen.getByText("Active On Page")).toBeInTheDocument();
     // The one tile that genuinely covers the whole result set keeps its wording.
     expect(screen.getByText("Matched Users")).toBeInTheDocument();
+  });
+
+  it("filters every user by column and goes back to the first page", () => {
+    mocks.useUsers.mockReturnValue({
+      data: { users, total: 300, appliedFilters: [] },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: mocks.refetch,
+    });
+
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: /next/i }));
+    fireEvent.change(screen.getByLabelText("Filter by Last Sign-in"), {
+      target: { value: "active_session" },
+    });
+    fireEvent.change(screen.getByLabelText("Filter by Access"), {
+      target: { value: "admin" },
+    });
+    fireEvent.change(screen.getByLabelText("Filter by State"), {
+      target: { value: "true" },
+    });
+
+    expect(mocks.useUsers).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        activity: "active_session",
+        role: "admin",
+        verified: true,
+        offset: 0,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear Filters" }));
+
+    expect(mocks.useUsers).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        activity: undefined,
+        role: undefined,
+        verified: undefined,
+      }),
+    );
+  });
+
+  it("restores the filters a URL carries", () => {
+    renderPage("/users?q=ada&activity=never&sort=email&order=desc");
+
+    expect(mocks.useUsers).toHaveBeenCalledWith(
+      expect.objectContaining({
+        search: "ada",
+        activity: "never",
+        sort: { key: "email", order: "desc" },
+      }),
+    );
+  });
+
+  it("asks for a bigger page", () => {
+    renderPage();
+
+    fireEvent.change(screen.getByLabelText("Rows per page"), {
+      target: { value: "100" },
+    });
+
+    expect(mocks.useUsers).toHaveBeenLastCalledWith(
+      expect.objectContaining({ limit: 100, offset: 0 }),
+    );
+  });
+
+  it("offers no column filters against an API that would ignore them", () => {
+    mocks.useUsers.mockReturnValue({
+      data: { users, total: 2 },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: mocks.refetch,
+    });
+
+    renderPage();
+
+    expect(
+      screen.getByText("Column filters need a newer API"),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Filter by State")).not.toBeInTheDocument();
   });
 });

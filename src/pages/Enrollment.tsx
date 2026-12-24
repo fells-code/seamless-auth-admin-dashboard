@@ -35,11 +35,11 @@ import { useToast } from "../hooks/useToast";
 import { useConfirm } from "../hooks/useConfirm";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useNow } from "../hooks/useNow";
+import { usePagination } from "../hooks/usePagination";
 import { getErrorMessage } from "../lib/errorMessage";
 
 type EnrollmentRow = EnrollmentUser & Record<string, unknown>;
 
-const PAGE_SIZE = 50;
 // GET /admin/organizations caps a page at 100.
 const ORGANIZATION_OPTIONS_LIMIT = 100;
 
@@ -126,7 +126,10 @@ function EnrollmentStatusBadge({ status }: { status: EnrollmentStatus }) {
 }
 
 export default function Enrollment() {
-  const [offset, setOffset] = useState(0);
+  const { limit, offset, setLimit, setOffset } = usePagination(
+    "enrollment",
+    50,
+  );
   const [searchInput, setSearchInput] = useState("");
   const search = useDebouncedValue(searchInput, 300);
   const [organizationId, setOrganizationId] = useState("");
@@ -140,7 +143,7 @@ export default function Enrollment() {
 
   const { data, isLoading, isError, error, refetch, isFetching } =
     useEnrollment({
-      limit: PAGE_SIZE,
+      limit,
       offset,
       organizationId: organizationId || undefined,
       status: status || undefined,
@@ -426,9 +429,10 @@ export default function Enrollment() {
                 : []
             }
             total={total}
-            limit={PAGE_SIZE}
+            limit={limit}
             offset={offset}
             onPageChange={setOffset}
+            onPageSizeChange={setLimit}
             emptyTitle={
               hasFilters ? "No users match these filters" : "No users yet"
             }

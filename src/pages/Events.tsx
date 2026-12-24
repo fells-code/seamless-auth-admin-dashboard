@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Clock3, Filter, ShieldAlert } from "lucide-react";
 import { useEvents } from "../hooks/useEvents";
+import { usePagination } from "../hooks/usePagination";
 import Table from "../components/Table";
 import Skeleton from "../components/Skeleton";
 import EventFilters from "../components/EventFilters";
@@ -82,8 +83,7 @@ export default function Events() {
   const navigate = useNavigate();
   const location = useLocation();
   const [referenceNow] = useState(() => Date.now());
-  const [offset, setOffset] = useState(0);
-  const limit = 10;
+  const { limit, offset, setLimit, setOffset } = usePagination("events", 25);
   const filters = useMemo(
     () => getFiltersFromSearch(location.search),
     [location.search],
@@ -316,6 +316,7 @@ export default function Events() {
             offset={offset}
             total={total}
             onPageChange={setOffset}
+            onPageSizeChange={setLimit}
             emptyTitle="No events found for the current filters"
             emptyDescription="Try widening the time range or clearing some filters to bring more activity into view."
             columns={[

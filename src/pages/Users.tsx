@@ -14,7 +14,7 @@ import {
   UserPlus,
   Users2,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useUsers } from "../hooks/useUsers";
 import type { ApiUser } from "@seamless-auth/types";
 import { useDeleteUser } from "../hooks/useDeleteUser";
@@ -31,6 +31,9 @@ import {
 } from "../components/StateMessage";
 import { getErrorMessage } from "../lib/errorMessage";
 import { hasScopedRole } from "../lib/scopedRoles";
+import { parseUserFilters, USER_ACTIVITY_OPTIONS } from "../lib/userFilters";
+import { usePagination } from "../hooks/usePagination";
+import { useRoles } from "../hooks/useRoles";
 import { useAdminPermissions } from "../hooks/useAdminPermissions";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { useStepUpGuard } from "../hooks/useStepUpGuard";
@@ -75,18 +78,59 @@ export default function Users() {
   const confirm = useConfirm();
 
   const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [offset, setOffset] = useState(0);
+  // The filters live in the URL, so opening a user and coming back keeps them.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
+  const { limit, offset, setLimit, setOffset } = usePagination("users", 25);
   const [referenceNow] = useState(() => Date.now());
 
-  const limit = 10;
+  const filters = parseUserFilters(searchParams);
+  const { data: roleData } = useRoles();
   const debouncedSearch = useDebouncedValue(search);
 
   const { data, isLoading, isFetching, isError, error, refetch } = useUsers({
     search: debouncedSearch,
     limit,
     offset,
+    ...filters,
   });
+
+  // An API that cannot filter this list says nothing about filters.
+  const canFilter = data?.appliedFilters !== undefined;
+  const hasFilters = Boolean(
+    search.trim() ||
+    (canFilter &&
+      (filters.role || filters.verified !== undefined || filters.activity)),
+  );
+
+  const updateParams = (changes: Record<string, string>) => {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+
+        for (const [key, value] of Object.entries(changes)) {
+          if (value) next.set(key, value);
+          else next.delete(key);
+        }
+
+        return next;
+      },
+      { replace: true },
+    );
+    setOffset(0);
+  };
+
+  const clearFilters = () => {
+    setSearch("");
+    updateParams({ q: "", role: "", verified: "", activity: "" });
+  };
+
+  const roleOptions = [
+    ...new Set([
+      ...(roleData?.roles ?? []),
+      ...(filters.role ? [filters.role] : []),
+    ]),
+  ].map((role) => ({ value: role, label: role }));
 
   const users: ApiUser[] = data?.users ?? [];
   const total = data?.total ?? 0;
@@ -193,7 +237,7 @@ export default function Users() {
                 icon={Users2}
                 title="Directory coverage"
                 value={`${total}`}
-                description="Total users returned by the current search scope."
+                description="Total users matching the current filters."
               />
 
               <FocusPanel
@@ -218,7 +262,7 @@ export default function Users() {
         <StatCard
           label="Matched Users"
           value={total}
-          hint="Total users matching the current search"
+          hint="Total users matching the current filters"
         />
         <StatCard
           label="Verified On Page"
@@ -239,19 +283,29 @@ export default function Users() {
 
       <Section
         title="User Directory"
-        description="Search by email or other indexed user text, then drill into an account to review roles, sessions, and security details."
+        description="Search by email or phone and filter by column across every user, then drill into an account to review roles, sessions, and security details."
         actions={
           <div className="flex w-full max-w-xl flex-col gap-3 sm:flex-row">
             <div className="min-w-0 flex-1">
               <SearchInput
                 value={search}
                 onChange={(value) => {
-                  setOffset(0);
                   setSearch(value);
+                  updateParams({ q: value.trim() });
                 }}
                 placeholder="Search by email or phone"
               />
             </div>
+
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="btn btn-secondary"
+              >
+                Clear Filters
+              </button>
+            )}
 
             {canWrite && (
               <button onClick={() => setOpen(true)} className="btn btn-primary">
@@ -269,6 +323,13 @@ export default function Users() {
             description={getErrorMessage(deleteUser.error)}
           />
         )}
+        {!canFilter && (
+          <StateMessage
+            tone="info"
+            title="Column filters need a newer API"
+            description="This Seamless Auth API does not filter or sort this list. Upgrade it to use these controls. Until then, sorting covers the loaded page only."
+          />
+        )}
         {/* Results stay on screen while a new search or page loads, so the
             surrounding shell and the search box keep focus. */}
         <div
@@ -284,14 +345,21 @@ export default function Users() {
             offset={offset}
             total={total}
             onPageChange={setOffset}
+            onPageSizeChange={setLimit}
+            sort={filters.sort}
+            onSortChange={
+              canFilter
+                ? ({ key, order }) => updateParams({ sort: key, order })
+                : undefined
+            }
             emptyTitle={
-              search
-                ? "No users match this search"
+              hasFilters
+                ? "No users match these filters"
                 : "No users in the directory"
             }
             emptyDescription={
-              search
-                ? "Try a different search term or clear the filter to widen the result set."
+              hasFilters
+                ? "Try a different search term or clear a filter to widen the result set."
                 : canWrite
                   ? "Create your first user to start managing access from this dashboard."
                   : "No user records are currently visible in this dashboard."
@@ -323,6 +391,14 @@ export default function Users() {
                 label: "Access",
                 width: "large",
                 wrap: true,
+                filter: canFilter
+                  ? {
+                      value: filters.role ?? "",
+                      onChange: (role) => updateParams({ role }),
+                      options: roleOptions,
+                      allLabel: "All roles",
+                    }
+                  : undefined,
                 render: (roles) => (
                   <div className="flex flex-wrap gap-1">
                     {(roles as string[]).length > 0 ? (
@@ -346,16 +422,36 @@ export default function Users() {
                 key: "verified",
                 label: "State",
                 sortable: true,
-                width: "compact",
-                align: "center",
+                width: "medium",
+                filter: canFilter
+                  ? {
+                      value:
+                        filters.verified === undefined
+                          ? ""
+                          : String(filters.verified),
+                      onChange: (verified) => updateParams({ verified }),
+                      options: [
+                        { value: "true", label: "Verified" },
+                        { value: "false", label: "Unverified" },
+                      ],
+                    }
+                  : undefined,
                 render: (value) => <StatusBadge verified={Boolean(value)} />,
               },
               {
                 key: "lastLogin",
-                label: "Last Active",
+                label: "Last Sign-in",
                 sortable: true,
-                width: "medium",
+                width: "large",
                 wrap: true,
+                filter: canFilter
+                  ? {
+                      value: filters.activity ?? "",
+                      onChange: (activity) => updateParams({ activity }),
+                      options: USER_ACTIVITY_OPTIONS,
+                      allLabel: "Any time",
+                    }
+                  : undefined,
                 render: (value) => (
                   <div className="flex flex-col">
                     <span className="text-sm text-primary">
