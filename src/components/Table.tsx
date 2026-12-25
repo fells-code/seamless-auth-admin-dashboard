@@ -586,8 +586,7 @@ export default function Table<T extends Record<string, unknown>>({
                       className={clsx(
                         "grid w-full items-center gap-3 px-4 py-3 transition-all",
                         // Tints are mixed into the surface, not translucent, so
-                        // the pinned cell that inherits them stays opaque. The
-                        // unlayered .bg-surface class would override them.
+                        // the pinned cell that inherits them stays opaque.
                         isSelected
                           ? "bg-[color-mix(in_srgb,var(--accent-soft)_40%,var(--surface))] ring-1 ring-inset ring-[var(--primary)] hover:bg-[color-mix(in_srgb,var(--accent-soft)_70%,var(--surface))]"
                           : "bg-[var(--surface)] hover:bg-[color-mix(in_srgb,var(--surface-alt)_45%,var(--surface))]",
