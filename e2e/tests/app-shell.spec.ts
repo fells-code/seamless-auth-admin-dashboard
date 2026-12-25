@@ -4,6 +4,7 @@
  * See LICENSE file in the project root for full license information
  */
 
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 
 const NAV_DESTINATIONS = [
@@ -181,5 +182,71 @@ test.describe("appearance", () => {
     await page.reload();
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", "winter");
+  });
+});
+
+test.describe("interaction styles", () => {
+  // Resolves a theme token to the form getComputedStyle reports.
+  const token = (page: Page, name: string) =>
+    page.evaluate((variable) => {
+      const probe = document.createElement("div");
+      probe.style.color = `var(${variable})`;
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, name);
+
+  test("highlights a navigation link on hover", async ({ page, signInAs }) => {
+    await signInAs("writeAdmin");
+    const link = page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Sessions" });
+
+    await expect(link).toHaveCSS("color", await token(page, "--text-muted"));
+    await link.hover();
+
+    await expect(link).toHaveCSS("color", await token(page, "--text"));
+    await expect(link).toHaveCSS(
+      "background-color",
+      await token(page, "--surface-alt"),
+    );
+  });
+
+  test("gives the skip link a solid background on focus", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("writeAdmin");
+    const link = page.getByRole("link", { name: "Skip to main content" });
+
+    await link.focus();
+
+    await expect(link).toHaveCSS(
+      "background-color",
+      await token(page, "--surface"),
+    );
+  });
+
+  test("tints the active navigation link and the top bar", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("writeAdmin", "/sessions");
+    const transparent = "rgba(0, 0, 0, 0)";
+    const link = page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Sessions" });
+
+    await expect(link).toHaveAttribute("aria-current", "page");
+    await expect(link).not.toHaveCSS("background-color", transparent);
+    await expect(link).not.toHaveCSS(
+      "border-top-color",
+      await token(page, "--text"),
+    );
+    await expect(page.getByRole("banner")).not.toHaveCSS(
+      "background-color",
+      transparent,
+    );
   });
 });

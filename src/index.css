@@ -267,39 +267,42 @@ html {
 }
 
 /* utility layer */
-.bg-base {
+/* Declared as utilities rather than plain classes so variants such as
+   hover:bg-surface exist, and so a variant can override the resting color. A
+   plain class is unlayered, which beats every Tailwind utility. */
+@utility bg-base {
   background-color: var(--bg);
 }
 
-.bg-surface {
+@utility bg-surface {
   background-color: var(--surface);
 }
 
-.bg-surface-alt {
+@utility bg-surface-alt {
   background-color: var(--surface-alt);
 }
 
-.text-primary {
+@utility text-primary {
   color: var(--text);
 }
 
-.text-muted {
+@utility text-muted {
   color: var(--text-muted);
 }
 
-.text-subtle {
+@utility text-subtle {
   color: var(--text-muted);
 }
 
-.border-subtle {
+@utility border-subtle {
   border-color: var(--border);
 }
 
-.bg-primary {
+@utility bg-primary {
   background-color: var(--primary);
 }
 
-.bg-accent {
+@utility bg-accent {
   background-color: var(--accent);
 }
 

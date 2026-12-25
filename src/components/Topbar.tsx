@@ -45,7 +45,7 @@ export default function Topbar({
   }, [pageTitle]);
 
   return (
-    <header className="relative z-40 flex h-14 items-center justify-between border-b border-subtle bg-surface/80 px-4 backdrop-blur supports-[backdrop-filter]:bg-surface/60 sm:px-6">
+    <header className="relative z-40 flex h-14 items-center justify-between border-b border-subtle bg-[var(--surface)]/80 px-4 backdrop-blur supports-[backdrop-filter]:bg-[var(--surface)]/60 sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
