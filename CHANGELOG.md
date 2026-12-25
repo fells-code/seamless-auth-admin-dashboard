@@ -1,5 +1,22 @@
 # seamless-auth-admin-dashboard
 
+## 0.16.1
+
+### Patch Changes
+
+- eaafaef: Bring back hover and focus styles across the dashboard. Navigation links, tabs,
+  filter chips, row actions, text links, and the "Skip to main content" link now
+  respond when hovered or focused. These styles were written but never reached the
+  built CSS.
+
+  The active navigation link and the top bar also get back their intended tinted
+  backgrounds, which were missing for the same reason.
+
+- c2a2e84: The pinned Actions column no longer overlaps the column filters or lets cell text show through when a table is wider than the window.
+- 8aff460: Show the row highlight in tables. Rows now change color when hovered or
+  selected. The colors were already defined, but the base row background always
+  overrode them.
+
 ## 0.16.0
 
 ### Minor Changes
