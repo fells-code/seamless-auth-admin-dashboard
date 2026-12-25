@@ -218,6 +218,51 @@ test.describe("Users directory", () => {
       expect(uncovered.below).toBeLessThanOrEqual(1);
     }
   });
+
+  test("tints rows on hover and selection, pinned actions included", async ({
+    page,
+    api,
+    signInAs,
+  }) => {
+    seedDirectory(api);
+    await signInAs("writeAdmin", "/users");
+
+    const row = page
+      .getByRole("table")
+      .getByRole("row")
+      .filter({ hasText: "ada@example.com" });
+    const pinned = row.getByRole("cell").last();
+    const background = async () => {
+      // Read once the colour transition has finished.
+      await row.evaluate((el) =>
+        Promise.all(el.getAnimations().map((animation) => animation.finished)),
+      );
+      const colour = await row.evaluate(
+        (el) => getComputedStyle(el).backgroundColor,
+      );
+      await expect(pinned).toHaveCSS("background-color", colour);
+      return colour;
+    };
+
+    await expect(row).toBeVisible();
+    await page.mouse.move(0, 0);
+    const resting = await background();
+
+    await row.hover();
+    const hovered = await background();
+
+    await row.getByRole("checkbox").check();
+    const selectedHovered = await background();
+
+    await page.mouse.move(0, 0);
+    const selected = await background();
+
+    expect(new Set([resting, hovered, selected, selectedHovered]).size).toBe(4);
+    // A translucent tint would let scrolled columns show through the pinned cell.
+    for (const colour of [hovered, selected, selectedHovered]) {
+      expect(colour).not.toMatch(/rgba|\//);
+    }
+  });
 });
 
 test.describe("create user", () => {
