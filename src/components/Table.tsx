@@ -584,10 +584,13 @@ export default function Table<T extends Record<string, unknown>>({
                       key={key}
                       role="row"
                       className={clsx(
-                        "grid w-full items-center gap-3 bg-surface px-4 py-3 transition-all",
-                        "hover:bg-[color:var(--surface-alt)]/45",
-                        isSelected &&
-                          "bg-[color:var(--accent-soft)]/40 ring-1 ring-inset ring-[var(--primary)]",
+                        "grid w-full items-center gap-3 px-4 py-3 transition-all",
+                        // Tints are mixed into the surface, not translucent, so
+                        // the pinned cell that inherits them stays opaque. The
+                        // unlayered .bg-surface class would override them.
+                        isSelected
+                          ? "bg-[color-mix(in_srgb,var(--accent-soft)_40%,var(--surface))] ring-1 ring-inset ring-[var(--primary)] hover:bg-[color-mix(in_srgb,var(--accent-soft)_70%,var(--surface))]"
+                          : "bg-[var(--surface)] hover:bg-[color-mix(in_srgb,var(--surface-alt)_45%,var(--surface))]",
                       )}
                       style={{
                         gridTemplateColumns: gridTemplate,
@@ -682,7 +685,11 @@ export default function Table<T extends Record<string, unknown>>({
           aria-hidden="true"
           className={clsx(
             "pointer-events-none absolute inset-y-0 right-0 z-20 w-8 bg-gradient-to-l from-[color:var(--surface)] to-transparent transition-opacity",
-            scrollState.canScrollRight ? "opacity-100" : "opacity-0",
+            // The pinned actions column marks this edge with its own shadow, and
+            // the fade would leave pale patches around it on a tinted row.
+            scrollState.canScrollRight && actions.length === 0
+              ? "opacity-100"
+              : "opacity-0",
           )}
         />
       </div>
