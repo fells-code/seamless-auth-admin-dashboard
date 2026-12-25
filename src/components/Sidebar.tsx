@@ -91,7 +91,7 @@ function NavItemLink({
         [
           "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition",
           isActive
-            ? "bg-primary/10 text-primary border border-primary/20"
+            ? "bg-[var(--primary)]/10 text-primary border border-[var(--primary)]/20"
             : "text-muted hover:bg-surface-alt hover:text-primary",
         ].join(" ")
       }

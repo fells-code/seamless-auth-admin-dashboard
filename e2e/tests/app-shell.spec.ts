@@ -227,4 +227,26 @@ test.describe("interaction styles", () => {
       await token(page, "--surface"),
     );
   });
+
+  test("tints the active navigation link and the top bar", async ({
+    page,
+    signInAs,
+  }) => {
+    await signInAs("writeAdmin", "/sessions");
+    const transparent = "rgba(0, 0, 0, 0)";
+    const link = page
+      .getByRole("navigation")
+      .getByRole("link", { name: "Sessions" });
+
+    await expect(link).toHaveAttribute("aria-current", "page");
+    await expect(link).not.toHaveCSS("background-color", transparent);
+    await expect(link).not.toHaveCSS(
+      "border-top-color",
+      await token(page, "--text"),
+    );
+    await expect(page.getByRole("banner")).not.toHaveCSS(
+      "background-color",
+      transparent,
+    );
+  });
 });

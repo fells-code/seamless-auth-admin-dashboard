@@ -56,10 +56,10 @@ describe("Sidebar", () => {
     );
 
     expect(screen.getByRole("link", { name: /Security/i })).toHaveClass(
-      "bg-primary/10",
+      "bg-[var(--primary)]/10",
     );
     expect(screen.getByRole("link", { name: /Overview/i })).not.toHaveClass(
-      "bg-primary/10",
+      "bg-[var(--primary)]/10",
     );
   });
 
